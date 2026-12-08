@@ -557,3 +557,38 @@ Live, in order:
 - Open: the 883 readings missing from 12-08's 15-minute windows (and gold) are not repaired; that
   needs `--repair-date 2026-12-08 --repair-sizes "15 minutes"` and a gold + semantic + recon rerun.
 - Running: stream-bronze 1594, stream-agg 1612.
+
+## 2026-12-09 03:10 - Recon check per window size; 12-08 15-minute windows repaired, gold rerun
+
+- Recon (commit `8b9a97a`): `window_checks` compares bronze readings of the date with the sum of n
+  in each window size: `window_records` (1-minute, wording unchanged) and new `window_records_15m`;
+  readings missing from a size are LATE when no more are missing than were sent past that size's
+  lateness (`spark.lateness`, 10 min), else MISMATCH. `tests/test_recon_windows.py` (plain local
+  Spark, 4 tests: complete MATCHED, on-time readings lost from a closed quarter MISMATCH, readings
+  past the lateness LATE, more missing than late MISMATCH).
+- Local chain (10-04..10-08, `config/ci.yaml`, scratch warehouse): recon from the old code, then
+  from the new code on the same warehouse. 0 existing rows changed; one new row per date, all
+  MATCHED (`window_records_15m` 576,000 = 576,000). `config/expected_recon.json` does not exist in
+  this repo; nothing to change. Found on the way: `run_local.py all` stops at stage `outcomes`
+  (`cde/jobs/build_outcomes.py` is not in the repo); the stages were run by name instead. Not fixed.
+- Cluster, after `cde repository sync` (signature `8b9a97a`): recon run 1624 for 2026-12-08 showed
+  the new check catching the defect: `window_records_15m` MISMATCH, bronze 432,200 vs 431,317
+  (`window_records` MATCHED 432,200).
+- Repair run 1625 (`--repair-date 2026-12-08 --repair-sizes "15 minutes"`; no producer, latest
+  bronze snapshot unchanged, no commit conflict): 15-minute windows 2,600 / 431,317 -> 2,600 /
+  432,200; 1-minute windows untouched.
+- Gold run 1626 (pipeline-run `manual-gold-20261209T0304`), `run_semantic.py --engine impala
+  --steps views,check --dates 2026-12-08` (9 MATCHED), recon run 1627
+  (`manual-recon-20261209T0304`): bronze 12, silver 5, semantic 9, stream 6 MATCHED, 0 MISMATCH;
+  `window_records_15m` 432,200 = 432,200. Workbench readings 431,317 -> 432,200.
+- Before/after (gold, 12-08): readings +883 on 197 of 200 sensors (0 - 14 each), every one of them
+  a late reading (late_readings 3,408 -> 4,291, the same +883 per sensor): the recovered readings
+  are the ones sent minutes late that the old watermark dropped. bar_readings 2,153 -> 2,161
+  (PI-105A unit change). Means moved by at most 0.081; one max changed (VI-115B 2.5792 -> 2.6409,
+  still no breach); sum of window slopes 22.54 -> 17.32. Windows (2,600), breach windows (78),
+  stuck windows (13) unchanged. No stuck, breach or abstain flag changed (stuck VI-112B; breaching
+  CP-PL03-027/041/052, VI-105A, VI-117B, VI-203; abstained OGX-10000096 P-112B). IRE 28.429 over
+  223 assets, 1 abstained, unchanged: the rule score uses breach/stuck window counts, wall loss and
+  work orders, not readings or means; `fact_asset_risk_daily` identical row for row. UNC 34 / 34
+  and TTR (risk avg 19.32 h / max 20.27, calendar 29.07 / 30.37) unchanged.
+- Running: stream-bronze 1594, stream-agg 1612 (idle; no producer).

@@ -122,7 +122,8 @@ on a drift alert, on 20 new engineer labels from Asset 360 or when the champion 
   failures" stopped), streaming runs 1594 (bronze, from its checkpoint) and 1612 (agg, per-size
   watermark fix, checkpoint `agg_v2`; deployed 2026-12-09 01:15 IST, replacing run 1595 on `agg`);
   producer run 1596 (3 h) finished. Batch for 2026-12-08 rerun on the full feed (CDE runs
-  1605-1611); its 1-minute windows repaired from bronze (1613), recon all MATCHED (1614). The DAG schedule is active but its window ended 2026-10-25 20:30 UTC, so
+  1605-1611); its 1-minute (1613) and 15-minute (1625) windows repaired from bronze, gold rerun
+  (1626), recon all MATCHED incl. the per-size window checks (1627). The DAG schedule is active but its window ended 2026-10-25 20:30 UTC, so
   it fires no runs; move `end_date` for new nights. `platform_ctl.py stop` stops all of it.
   `ci/project_stop.py` (CAI job `stop-ogx-project`) can stop the project on a set date.
 - 2026-11-02: Agentic Integrity Monitor deployed as a second CAI application, running rule-based.
