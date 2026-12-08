@@ -498,3 +498,28 @@ Live, in order:
   Every stage replaces the date's data (landing folder deleted and rewritten, bronze/extract/
   silver/asset/gold date partitions replaced, silver.erp_asset MERGE touches only changed rows,
   recon replaces its rows), so the rerun is idempotent. Not run yet.
+
+## 2026-12-09 01:10 - Batch for 2026-12-08 rerun on the full live feed
+
+- Producer run 1596 succeeded (CDE 15:11:12 - 18:12:15 UTC, 20:41 - 23:42 IST). Streams caught up
+  before the rerun: two reads 3.5 min apart (00:51, 00:55 IST) identical, bronze.sensor_reading
+  432,200 rows for 2026-12-08 (last event 18:11:55 UTC), scada_alarm 6; silver last merge 18:13:01
+  UTC, last 15-minute window 18:00 - 18:15 merged.
+- Seven stages as CDE jobs with the DAG's arguments, pipeline-run `manual-stages-20261209T0056`:
+  land 1605, bronze 1606, extract 1607, silver 1608, asset 1609, gold 1610, recon 1611, all
+  succeeded (00:55 - 01:08 IST). Headroom before each: active 1594/1595 only, 64 CPU / 198 Gi.
+- `run_semantic.py --engine impala --steps views,check --dates 2026-12-08`: KPI consistency 9
+  MATCHED, 0 MISMATCH.
+- KPIs 2026-12-08 (full feed): IRE 28.43 over 223 assets (1 abstained); UNC 100.0 %; TTR 2 severe
+  defects, risk order avg 19.3 h (max 20.3), calendar order avg 29.1 h (max 30.4). Workbench
+  latest date 2026-12-08; dash_sensor_daily 200 sensors, 431,317 readings, 2,600 windows (1 stuck,
+  6 breaching, 1 unit change, 3,408 late readings).
+- Recon 2026-12-08: bronze 12, silver 5, semantic 9, stream 4 MATCHED; one MISMATCH as expected and
+  not added to `config/expected_recon.json`: stream / sensor_window / window_records, bronze 432,200
+  vs 1-minute windows 339,687.
+- Same defect, also in the 15-minute windows: they hold 431,317 of 432,200 readings. Each quarter
+  hour loses 57 - 89 readings sent up to 8 min late (max lateness 485 s) that arrive after the
+  quarter ends: the shared watermark is 5 min past the closed quarter as soon as the next starts.
+  No recon check covers it; gold `fact_sensor_daily` (and the Workbench sensor counts) are short by
+  the same 883 (0.2 %). The per-size fix keeps a closed quarter ~9 min (global watermark = the
+  minimum, set by the 1-minute branch).
