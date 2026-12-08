@@ -396,3 +396,67 @@ Live, in order:
   the metastore), deleted by the last cell; starts no jobs, so the pipelines are not disturbed.
 - Verified end to end locally (Spark 4.0.1, warehouse of `run_local.py` for 2026-10-04..06, date
   2026-10-06: 25 keyframes scored, 1 NA, 2 P1). Not yet run in a CAI Spark 3.5.4 session.
+
+## 2026-11-16 12:20 - Project stopped ("stop all")
+
+- `platform_ctl.py stop` (project scope, all layers): stopped both CAI apps and model deployment
+  `c35a6e90`, cleared the ogx-05/ogx-08 crons, stopped the NiFi alarm router, paused the CDE
+  schedule `rsingh-ogx-orchestration`. No CDE runs were active; CAII has no endpoint.
+- Status read back: apps APPLICATION_STOPPED, model not deployed, schedules none, NiFi 0 running /
+  10 stopped, CDE schedule paused, streaming off. Shared services untouched.
+- "start all" = `platform_ctl.py start`: restores the above and starts the two streaming jobs from
+  their checkpoints (the DAG window is closed). The producer is not started.
+
+## 2026-11-16 17:25 - Project started ("start all")
+
+- `platform_ctl.py start` (project scope, all layers): CDE schedule unpaused, streaming jobs
+  started from their checkpoints (stream-bronze run 1239, stream-agg run 1240), NiFi alarm router
+  started, ogx-05/ogx-08 crons set, both CAI apps started.
+- Model deployment `c35a6e90` was not restartable (`restartModelNotFound`); start created
+  `8d72486e` on the same build `dbd7ea79`.
+- Status read back after 2 min: apps APPLICATION_RUNNING, model deployed, schedules set, NiFi
+  9 running / 1 stopped ("Hold failures", by design), both streaming runs running, DAG schedule
+  active. Producer not started.
+
+## 2026-11-18 01:55 - Project stopped again
+
+- `platform_ctl.py stop` (project scope, all layers): stopped both CAI apps and model deployment
+  `9250d073` (build `eb3b5a1c`, newer than the `dbd7ea79` started on 11-16, so a retrain/redeploy
+  ran in between), cleared the ogx-05/ogx-08 crons, stopped the NiFi alarm router, paused the CDE
+  schedule, killed streaming runs 1239/1240 (checkpoints kept).
+- Status read back: apps APPLICATION_STOPPED, model not deployed, schedules none, NiFi 0 running /
+  10 stopped, CDE schedule paused, no active runs. Shared services untouched.
+
+## 2026-12-08 20:35 - Project started ("start all") with the live feed
+
+- Before (`status --scope platform`, 20:22): Kafka and NiFi Data Hubs AVAILABLE (NiFi 3 of 3
+  nodes CONNECTED, nifi0 back since the 11-26 disconnect), `federal-impala-1` Running, CDE VC
+  AppInstalled, CAI workspace upgrade:finished. `federal-flink` was STOPPED; the user started it
+  from the UI meanwhile (not this session; Flink is not an OGX dependency). After: all AVAILABLE.
+- `platform_ctl.py start` (project scope, all layers): CDE schedule unpaused, streaming runs 1594
+  (stream-bronze) and 1595 (stream-agg) resumed from their checkpoints, NiFi alarm router started
+  (all queues empty beforehand; "Hold failures" stopped again), both CAI apps started.
+- CAI 2.1.0: the cron PATCH failed with HTTP 500 (`engine_or_runtime` check) on jobs migrated with
+  `engine_image_id` "0". Fixed in `platform_ctl.py`: the PATCH resends the job's
+  `runtime_identifier`; ogx-05/ogx-08 crons set.
+- Model deployment `9250d073` not restartable (`restartModelNotFound`); start created `2e6ea57f`
+  on the same build `eb3b5a1c`.
+- Status read back (20:37): apps APPLICATION_RUNNING, model deployed, crons set, NiFi 9 running /
+  1 stopped, runs 1594/1595 running, DAG schedule active (window closed, no runs fire).
+- Capacity: VC quota 100 CPU / 300 Gi; only runs 1594/1595 active. Each of the two streams and the
+  producer is at most 18 CPU / ~40 Gi (driver 2c/4g + up to 4 executors 4c/8g), ~54 CPU / ~120 Gi
+  together. Fits; no size change.
+- Live producer: CDE run 1596 (`--mode live --duration 10800`, producer run `live-94ade5e9`),
+  started 20:41, feed until about 23:42 IST.
+- Proof (event_date 2026-12-08; Kafka offsets via the SMM API, port 9093 closed from the laptop):
+  - 20:46: telemetry offsets 5,616,200 -> 5,625,720, alarms 108 -> 114, ogx.alarm.priority
+    43 -> 52 (NiFi routed); bronze sensor_reading today 9,323, scada_alarm 6; windows 1-min 598
+    (to 15:14 UTC), 15-min 200.
+  - 20:55: telemetry offsets 5,648,076, bronze today 30,883, latest event 15:24:50 UTC; windows
+    1-min 1,999 (to 15:24 UTC), 15-min 400. Control vs bronze for closed minutes: telemetry
+    9,800 = 9,800 (5 minutes), alarms 6 = 6, 0 mismatched minutes.
+  - Quarantine empty (`bronze.stream_quarantine` was never written). Older dates unchanged
+    (2026-10-04..10-26 sensor_reading and scada_alarm counts identical to the baseline).
+  - Workbench Asset 360 and Sensors read the batch tables (gold.fact_sensor_daily,
+    dash_sensor_daily), latest business date 2026-10-26: today's live readings show there only
+    after a batch run for 2026-12-08.

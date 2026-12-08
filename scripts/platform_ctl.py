@@ -139,6 +139,15 @@ class Cai:
         return sorted(out, key=lambda t: t[2]["created_at"], reverse=True)
 
 
+def _job_patch(job: dict, cron: str) -> dict:
+    # CAI 2.1.0: a PATCH of the schedule alone fails the jobs "engine_or_runtime" check
+    # (HTTP 500) on jobs migrated with engine_image_id "0"; resending the runtime passes it
+    body = {"schedule": cron}
+    if job.get("runtime_identifier"):
+        body["runtime_identifier"] = job["runtime_identifier"]
+    return body
+
+
 # ------------------------------------------------------------------ project workloads
 def cai_project(action: str) -> None:
     c = Cai()
@@ -166,7 +175,7 @@ def cai_project(action: str) -> None:
         for j in c.jobs():
             # API v2 accepts {"paused": true} and ignores it: clear the cron instead
             if j["name"] in PRJ["cai_scheduled_jobs"] and j.get("schedule"):
-                act(f"clear schedule of {j['name']}", c, "PATCH", c.p(f"/jobs/{j['id']}"), json={"schedule": ""})
+                act(f"clear schedule of {j['name']}", c, "PATCH", c.p(f"/jobs/{j['id']}"), json=_job_patch(j, ""))
             for r in c.active_runs(j):
                 act(f"stop job run {j['name']} {r['id']}", c, "POST", c.p(f"/jobs/{j['id']}/runs/{r['id']}:stop"))
         return
@@ -174,7 +183,8 @@ def cai_project(action: str) -> None:
     for j in c.jobs():
         cron = PRJ["cai_scheduled_jobs"].get(j["name"])
         if cron and j.get("schedule") != cron:
-            act(f"set schedule of {j['name']} to {cron}", c, "PATCH", c.p(f"/jobs/{j['id']}"), json={"schedule": cron})
+            act(f"set schedule of {j['name']} to {cron}", c, "PATCH", c.p(f"/jobs/{j['id']}"),
+                json=_job_patch(j, cron))
     for name in PRJ["cai_models"]:
         mine = [(m, b, d) for m, b, d in deps if m["name"] == name]
         if mine and mine[0][2]["status"] != "deployed":
