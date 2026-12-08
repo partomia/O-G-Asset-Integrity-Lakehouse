@@ -460,3 +460,41 @@ Live, in order:
   - Workbench Asset 360 and Sensors read the batch tables (gold.fact_sensor_daily,
     dash_sensor_daily), latest business date 2026-10-26: today's live readings show there only
     after a batch run for 2026-12-08.
+
+## 2026-12-08 21:01 - Batch for 2026-12-08 (live day), stage by stage
+
+- Manual DAG run 1597 (`cde job run --name rsingh-ogx-orchestration --config-json
+  '{"business_date": "2026-12-08"}'`) "succeeded" in 3 s and did nothing: its logical date
+  (2026-12-08) is past the DAG's `end_date` (2026-10-25 20:30 UTC), so Airflow 2.11.2 created 0 task
+  instances (read over the Airflow REST API). A manual DAG run only works inside the window;
+  `end_date` left as is. DAG docstring and README "Demo day" now point to the stage-by-stage path.
+- Ran the DAG's seven stages as CDE jobs, one at a time, with the DAG's arguments
+  (`--business-date 2026-12-08 --landing <landing> --db-prefix rsingh_ogx --pipeline-run
+  manual-stages-20261208T2107`, bronze `--mode normal`); no stream tasks. Before each stage:
+  active runs 1594/1595/1596 only, headroom 46 CPU / 147 Gi vs 18 / 51 per stage at its max.
+  land 1598, bronze 1599, extract 1600, silver 1601, asset 1602, gold 1603, recon 1604: all
+  succeeded (21:07 - 21:18 IST). Streams 1594/1595 and producer 1596 untouched.
+- `run_semantic.py --engine impala --steps views,check --dates 2026-12-08`: views recreated, KPI
+  consistency 9 MATCHED, 0 MISMATCH. No INVALIDATE METADATA needed.
+- KPIs 2026-12-08 (feed 20:41 - ~21:16 IST at gold time): IRE 27.89 over 223 assets (1 abstained,
+  stuck sensor); UNC 100.0 % (34 / 34 objects); TTR 2 severe defects, risk order avg 19.3 h (max
+  20.3), calendar order avg 29.1 h (max 30.4). Workbench sources list 2026-12-08 as the latest
+  date; dash_sensor_daily 200 sensors, 76,364 readings (1 stuck, 6 breaching, 1 unit change).
+- Recon 2026-12-08 (`ref.recon_results`): bronze 12, silver 5, semantic 9, stream 4 MATCHED; one
+  MISMATCH, not added to `config/expected_recon.json`: stream / sensor_window / window_records,
+  bronze 83,682 vs 1-minute windows 65,881.
+  - Cause (defect in `stream_telemetry_agg.py`, live mode only): both window sizes share one
+    aggregation with the 10-minute watermark on `w_end`. The 15-minute windows' ends run up to
+    15 minutes ahead of event time, so after each quarter hour starts the watermark passes the
+    current 1-minute windows and their readings are dropped: minute 1 of each quarter 83 %
+    windowed, minutes 2-4 0 %, the rest 99-100 %. 15-minute windows are complete (43,274 of
+    43,400 readings to 15:30 UTC), and gold `fact_sensor_daily` reads only those, so the Workbench
+    figures hold. The October dates matched because an available-now run aggregates a day in one
+    micro-batch before the watermark moves.
+  - Fix (not applied; needs a stream-agg restart on a new checkpoint): one aggregation per window
+    size, each with its own watermark.
+- Rerun plan after producer 1596 ends (~23:42 IST): the same seven stages for 2026-12-08 with a new
+  pipeline-run id, then `run_semantic.py --engine impala --steps views,check --dates 2026-12-08`.
+  Every stage replaces the date's data (landing folder deleted and rewritten, bronze/extract/
+  silver/asset/gold date partitions replaced, silver.erp_asset MERGE touches only changed rows,
+  recon replaces its rows), so the rerun is idempotent. Not run yet.

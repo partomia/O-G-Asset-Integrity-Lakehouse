@@ -21,6 +21,12 @@ on, and also replays that day's sensor stream (producer backfill, then both stre
 an available-now trigger) before gold. end_date stops the schedule after the fourth run.
 Manual runs use params.business_date (Trigger DAG w/ config), in date order, and skip the stream:
   {"business_date": "2026-10-08"}
+A manual run only works while its logical date (the trigger time) is inside start_date .. end_date:
+past end_date Airflow creates no task instances and the run "succeeds" with nothing done (CDE run
+1597, 2026-12-08). Outside the window run the stages one at a time as CDE jobs, in the order
+below, each with --business-date <date> --landing <LANDING> --db-prefix <DB_PREFIX>
+--pipeline-run <id> (bronze also --mode normal); run reconcile even if gold fails. See README
+"Demo day".
 Job names must match cde/scripts/deploy_jobs.sh (CDEJobRunOperator fails with 404 otherwise).
 """
 

@@ -153,8 +153,26 @@ Before (30 to 60 minutes ahead):
    streaming jobs (they resume from their checkpoints) and the NiFi alarm router.
 3. Live sensor feed for the session (3 hours):
    `cde job run --name rsingh-ogx-stream-produce --arg=--mode --arg=live --arg=--duration --arg=10800`
-4. Optional fresh batch: `cde job run --name rsingh-ogx-orchestration --config-json '{"business_date": "2026-10-08"}'`,
-   then `python scripts/run_semantic.py --engine impala --steps views,check --dates 2026-10-08`.
+4. Optional fresh batch. A manual DAG run (`cde job run --name rsingh-ogx-orchestration
+   --config-json '{"business_date": "2026-10-08"}'`) only works while the trigger time is inside
+   the DAG's `start_date` .. `end_date` (`cde/dags/ogx_dag.py`). After `end_date` (2026-10-25
+   20:30 UTC) Airflow creates no tasks and the run "succeeds" with nothing done. Instead, run the
+   stages one at a time, each after the previous one succeeded (recon even if gold failed):
+
+   ```bash
+   D=2026-12-08; RUN=manual-stages-$(date +%Y%m%dT%H%M)
+   L=s3a://federal-buk-574bcea0/data/IB/rsingh_ogx/landing
+   for s in land bronze extract silver asset gold recon; do
+     extra=(); [ $s = bronze ] && extra=(--arg=--mode --arg=normal)
+     id=$(cde job run --name rsingh-ogx-$s --arg=--business-date --arg=$D --arg=--landing --arg=$L \
+       --arg=--db-prefix --arg=rsingh_ogx --arg=--pipeline-run --arg=$RUN "${extra[@]}" | jq -r .id)
+     until st=$(cde run describe --id $id | jq -r .status); [[ $st =~ ^(succeeded|failed|killed)$ ]]; do sleep 30; done
+     echo "$s run $id $st"; [ $st = succeeded ] || [ $s = gold ] || break
+   done
+   ```
+
+   Then `python scripts/run_semantic.py --engine impala --steps views,check --dates <date>`.
+   Every stage replaces the date's data, so a rerun of the same date is idempotent.
 5. Open the Workbench and the four OGX dashboards once, so the first screen in front of the
    audience is warm.
 
