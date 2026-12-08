@@ -78,8 +78,11 @@ case "${ACTION}" in
     upsert "${JOBS[0]}" cde/jobs/stream_telemetry_bronze.py "${KCONF[@]}" \
       --arg=--db-prefix --arg="${DB_PREFIX}" --arg=--checkpoints --arg="${CHECKPOINTS}" \
       --arg=--starting-offsets --arg="${STARTING_OFFSETS}"
+    # agg_v2: one aggregation per window size; its first run starts after the last bronze snapshot
+    # that checkpoint agg committed (--resume-from is ignored once agg_v2 has commits)
     upsert "${JOBS[1]}" cde/jobs/stream_telemetry_agg.py \
-      --arg=--db-prefix --arg="${DB_PREFIX}" --arg=--checkpoints --arg="${CHECKPOINTS}"
+      --arg=--db-prefix --arg="${DB_PREFIX}" --arg=--checkpoints --arg="${CHECKPOINTS}" \
+      --arg=--checkpoint-name --arg=agg_v2 --arg=--resume-from --arg=agg
     # the producer as a CDE job (run-time args pick the mode): --setup --mode backfill | --mode live
     upsert "${JOB_PREFIX}-stream-produce" cde/jobs/stream_produce.py "${KCONF[@]}" --arg=--setup
     ;;

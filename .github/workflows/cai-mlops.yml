@@ -25,6 +25,7 @@ jobs:
         with: { python-version: "3.11" }
       - run: pip install -r requirements-ci.txt
       - run: pytest -q
+        env: { OGX_SKIP_SPARK_TESTS: "1" }   # the local Spark test runs in ci.yml
 
   cai-pipeline:         # heavy work runs INSIDE Cloudera AI Workbench
     needs: unit-tests
