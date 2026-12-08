@@ -523,3 +523,37 @@ Live, in order:
   No recon check covers it; gold `fact_sensor_daily` (and the Workbench sensor counts) are short by
   the same 883 (0.2 %). The per-size fix keeps a closed quarter ~9 min (global watermark = the
   minimum, set by the 1-minute branch).
+
+## 2026-12-09 01:25 - stream-agg fix deployed (one aggregation per window size), 12-08 repaired
+
+- Code: merge commit `1d63ce0` (branch `fix/agg-per-size-watermark`, `15e43dd`): one aggregation
+  per window size with its own watermark (`spark.lateness` in `config/streaming.json`, 10 min
+  each), unioned before the unchanged foreachBatch MERGE; `multipleWatermarkPolicy` min; new
+  checkpoint `agg_v2`, `--resume-from agg`; `--repair-date`. `tests/test_stream_agg.py` reproduces
+  the live-mode drop (2 passed on Spark 3.5.4 / Iceberg 1.5.2 and 4.0.1 / 1.10.0; skipped in the
+  cai-mlops gate). October backfill (10-04..10-08) through main and the branch: 1,536,000 windows
+  each, identical in every column but `_updated_at` / `_batch`.
+- Cut-over with no data flowing (producer 1596 ended, latest bronze snapshot
+  `2845713463807517893` at 18:12:02 UTC): killed only run 1595 (stream-bronze 1594 left running);
+  normal merge + push; `cde repository sync` -> resource `rsingh-ogx-pipeline` signature
+  `1d63ce081fda` = the merge commit (it was on `fe9a870`, 10-23; nothing the jobs read had changed
+  since); `deploy_streaming.sh create`: only the agg job's args changed (bronze and produce
+  identical, compared before/after).
+- Old checkpoint read through temporary Impala external text tables over `agg/commits` and
+  `agg/offsets` (dropped after; no S3 credentials on the laptop): last commit 371, `offsets/371`
+  Iceberg offset snapshot `2845713463807517893` position 1 = its added-data-files (read in full).
+  Run 1612 (stream-agg on `agg_v2`) logged `resuming after agg batch 371, snapshot
+  2845713463807517893`, the same snapshot; `agg_v2/commits/0` written (start offset, no new snapshot
+  yet) before anything else ran; `agg` still ends at batch 371.
+- Old checkpoint `checkpoints/agg` is superseded and kept (not deleted): batches 271..371 on disk.
+- Repair run 1613 (`--repair-date 2026-12-08`, 1-minute windows only, while no snapshots arrived;
+  no commit conflict): 1-minute windows 28,999 / 339,687 readings -> 36,200 / 432,200 = bronze.
+  The driver stdout of this CDE build is truncated, so the counts come from the table.
+- Recon rerun for 2026-12-08 only (run 1614, pipeline-run `manual-recon-20261209T0119`): bronze 12,
+  silver 5, semantic 9, stream 5 MATCHED, 0 MISMATCH; window_records 432,200 = 432,200. Unchanged by
+  the repair (before/after fingerprints): 15-minute windows (2,600 / 431,317), gold
+  `fact_sensor_daily`, `fact_asset_risk_daily`, TTR, dash_sensor_daily; KPI check 9 MATCHED
+  (IRE 28.43, UNC 100 %, 2 severe).
+- Open: the 883 readings missing from 12-08's 15-minute windows (and gold) are not repaired; that
+  needs `--repair-date 2026-12-08 --repair-sizes "15 minutes"` and a gold + semantic + recon rerun.
+- Running: stream-bronze 1594, stream-agg 1612.
