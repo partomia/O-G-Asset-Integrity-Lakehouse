@@ -12,6 +12,8 @@ happened to read. Copied from GDL and adapted.
            object_duplicates  resends of identical bytes: EXPLAINED, stored once
   stream   stream_records   producer control count = bronze sensor_reading + stream_quarantine, per
                             topic and event minute summed over the date; late rows EXPLAINED
+           window_records   bronze readings = sum of n in the 1-minute windows (window_records_15m:
+                            15-minute); readings past the size's lateness LATE
   silver   silver_*         bronze to silver, EXPLAINED by duplicates removed or rows not applicable
   gold     gold_*           silver to facts, dimension links valid on the date
 
@@ -187,11 +189,13 @@ def object_checks(r: Recon, manifests: dict, state, run_status: str) -> None:
 
 
 STREAM_TABLES = {"ogx.sensor.telemetry": ("sensor_reading", "event_id"), "ogx.scada.alarm": ("scada_alarm", "alarm_id")}
+STREAM_SPARK = C.load_json("config/streaming.json")["spark"]
+WINDOW_CHECKS = {"1 minute": "window_records", "15 minutes": "window_records_15m"}
 
 
 def stream_checks(r: Recon, _manifests: dict) -> None:
     """Producer control counts (ogx.control, per event minute, topic and producer run) against the
-    rows bronze landed for the same minutes; then bronze against the 1-minute windows of silver."""
+    rows bronze landed for the same minutes; then bronze against silver's windows of each size."""
     ctl_t = r.table("bronze", "stream_control")
     if ctl_t is None:
         return
@@ -244,19 +248,37 @@ def stream_checks(r: Recon, _manifests: dict) -> None:
     rd = r.table("bronze", "sensor_reading")
     if w is None or rd is None:
         return
-    n_b = rd.where(F.col("event_date") == day).count()
-    n_w = int(w.where((F.col("window_size") == "1 minute") & (F.col("window_date") == day))
-              .agg(F.sum("n")).collect()[0][0] or 0)
-    very_late = rd.where((F.col("event_date") == day) & (F.col("lateness_s") > 600)).count()
-    dropped = n_b - n_w
-    if dropped and 0 < dropped <= very_late:
-        r.add("stream", "sensor_window", "window_records", n_b, n_w, "LATE",
-              f"bronze {n_b}, 1-minute windows {n_w}: {dropped} reading(s) arrived after the 10-minute watermark "
-              f"({very_late} sent more than 10 minutes late) and were not windowed")
-    else:
-        r.add("stream", "sensor_window", "window_records", n_b, n_w,
-              detail=f"bronze {n_b} readings, 1-minute windows hold {n_w} ({very_late} sent > 10 minutes late, "
-                     f"windowed while their window's state was open)")
+    window_checks(r, w, rd)
+
+
+def _minutes(duration: str) -> int:
+    n, unit = duration.split()
+    return int(n) * {"minute": 1, "minutes": 1, "hour": 60, "hours": 60}[unit]
+
+
+def window_checks(r: Recon, windows, readings) -> None:
+    """Bronze readings of the date against the sum of n in each window size's windows. Readings
+    missing from a size are LATE when no more are missing than were sent past that size's lateness
+    (dropped behind the watermark), else MISMATCH."""
+    day = F.lit(r.d.isoformat()).cast("date")
+    rd = readings.where(F.col("event_date") == day)
+    n_b = rd.count()
+    for size in STREAM_SPARK["windows"]:
+        check = WINDOW_CHECKS[size]
+        label = f"{size.split()[0]}-{size.split()[1].rstrip('s')}"
+        late_min = _minutes(STREAM_SPARK.get("lateness", {}).get(size, STREAM_SPARK["watermark"]))
+        n_w = int(windows.where((F.col("window_size") == size) & (F.col("window_date") == day))
+                  .agg(F.sum("n")).collect()[0][0] or 0)
+        very_late = rd.where(F.col("lateness_s") > late_min * 60).count()
+        dropped = n_b - n_w
+        if dropped and 0 < dropped <= very_late:
+            r.add("stream", "sensor_window", check, n_b, n_w, "LATE",
+                  f"bronze {n_b}, {label} windows {n_w}: {dropped} reading(s) arrived after the {late_min}-minute "
+                  f"watermark ({very_late} sent more than {late_min} minutes late) and were not windowed")
+        else:
+            r.add("stream", "sensor_window", check, n_b, n_w,
+                  detail=f"bronze {n_b} readings, {label} windows hold {n_w} ({very_late} sent > {late_min} minutes "
+                         f"late, windowed while their window's state was open)")
 
 
 CHECKS.append(("stream", stream_checks))
