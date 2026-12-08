@@ -39,6 +39,7 @@
     "trigger_seconds": 60,
     "watermark": "10 minutes",
     "windows": ["1 minute", "15 minutes"],
+    "lateness": {"1 minute": "10 minutes", "15 minutes": "10 minutes"},
     "stuck_windows": 3,
     "min_readings_per_window": {"1 minute": 2, "15 minutes": 24},
     "starting_offsets": "earliest",
