@@ -592,3 +592,20 @@ Live, in order:
   work orders, not readings or means; `fact_asset_risk_daily` identical row for row. UNC 34 / 34
   and TTR (risk avg 19.32 h / max 20.27, calendar 29.07 / 30.37) unchanged.
 - Running: stream-bronze 1594, stream-agg 1612 (idle; no producer).
+
+## 2026-12-09 10:38 - Project stopped until the evening demo; run_local "outcomes" removed
+
+- `platform_ctl.py status`, `stop --dry-run`, `stop` (project scope, all layers; the plan shown the
+  night before): CAI apps "OGX Integrity Workbench" / "OGX Agentic Integrity Monitor" stopped, model
+  `ogx-integrity` deployment `2e6ea57f` stopped, ogx-05 / ogx-08 crons cleared, NiFi "OGX - SCADA
+  Alarm Router" 0 running / 10 stopped, DAG schedule paused, runs 1594 (stream-bronze) and 1612
+  (stream-agg) killed. Checkpoints (`checkpoints/bronze`, `checkpoints/agg_v2`), data and topics
+  kept. Status after: every layer stopped, no active OGX runs. Shared services and the other
+  demo's run 1615 (`rsingh-spend-anl-orchestration`, already ended) not touched.
+- `scripts/run_local.py`: stage `outcomes` (`build_outcomes.py`, never built; PLAN_REVISED marks
+  it NOT BUILT) removed from STAGES and the usage line, so `run_local.py all` no longer stops after
+  gold. Also removed from `cde/scripts/deploy_jobs.sh` (it would create a CDE job on a missing file;
+  no `rsingh-ogx-outcomes` job exists in CDE). `run_local.py all --dates 2026-10-04` with
+  `config/ci.yaml` in a scratch warehouse: exit 0, land, stream, bronze..gold, recon 33 MATCHED /
+  0 MISMATCH, semantic 9 MATCHED. pytest: 62 passed, plus the 2 stream-agg Spark tests passed.
+- Restart planned ~19:30 IST for the 21:00 IST demo (on request).

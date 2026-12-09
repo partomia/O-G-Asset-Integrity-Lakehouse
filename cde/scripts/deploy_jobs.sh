@@ -56,7 +56,6 @@ create_job "${JOB_PREFIX}-extract"  "cde/jobs/extract_unstructured.py"
 create_job "${JOB_PREFIX}-silver"   "cde/jobs/build_silver.py"
 create_job "${JOB_PREFIX}-asset"    "cde/jobs/build_asset_master.py"
 create_job "${JOB_PREFIX}-gold"     "cde/jobs/build_gold.py"
-create_job "${JOB_PREFIX}-outcomes" "cde/jobs/build_outcomes.py"
 create_job "${JOB_PREFIX}-recon"    "cde/jobs/reconcile.py"
 create_job "${JOB_PREFIX}-stages"   "cde/jobs/run_stages.py"
 

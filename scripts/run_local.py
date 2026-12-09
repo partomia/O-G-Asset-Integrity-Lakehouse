@@ -8,7 +8,7 @@ ones CDE runs; only the Spark session differs. Copied from General-DataLakehouse
   python scripts/run_local.py land
   python scripts/run_local.py stream                     # producer -> files, both streaming jobs (availableNow)
   python scripts/run_local.py bronze --dates 2026-10-05 -- --mode fail-during:doc_object
-  python scripts/run_local.py extract silver asset gold outcomes recon --dates 2026-10-04
+  python scripts/run_local.py extract silver asset gold recon --dates 2026-10-04
   python scripts/run_local.py semantic                   # sql/semantic/*.sql on Spark SQL
   python scripts/run_local.py history rsingh_ogx_bronze.doc_object
   python scripts/run_local.py sql "SELECT * FROM rsingh_ogx_ref.load_audit"
@@ -40,8 +40,7 @@ SQLITE_PACKAGE = "org.xerial:sqlite-jdbc:3.46.1.3"
 # OGX_LOCAL_KAFKA=1 adds the Kafka connector (a local broker: stream jobs with --source kafka)
 KAFKA_PACKAGE = "org.apache.spark:spark-sql-kafka-0-10_2.13:4.0.1"
 STAGES = {"bronze": "ingest_bronze.py", "extract": "extract_unstructured.py", "silver": "build_silver.py",
-          "asset": "build_asset_master.py", "gold": "build_gold.py", "outcomes": "build_outcomes.py",
-          "recon": "reconcile.py"}
+          "asset": "build_asset_master.py", "gold": "build_gold.py", "recon": "reconcile.py"}
 
 
 def _packages(*base: str) -> str:
