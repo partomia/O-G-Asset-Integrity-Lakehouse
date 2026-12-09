@@ -609,3 +609,46 @@ Live, in order:
   `config/ci.yaml` in a scratch warehouse: exit 0, land, stream, bronze..gold, recon 33 MATCHED /
   0 MISMATCH, semantic 9 MATCHED. pytest: 62 passed, plus the 2 stream-agg Spark tests passed.
 - Restart planned ~19:30 IST for the 21:00 IST demo (on request).
+
+## 2026-12-09 14:05 - Project started for the 21:00 IST demo, live feed until 22:30 IST; batch rehearsal
+
+- Preflight (`lakehouse-project-start/scripts/preflight.py`): tree clean, no shared-platform changes
+  since the 10:38 stop, `.env` matches `federal.env`, DAG window closed (end 2026-10-25). OGX is not
+  in the platform `config/projects.json` (future upgrades will not stop it first).
+- `status --scope platform`: federal-kafka, federal-nifi, federal-flink AVAILABLE (Flink not used by
+  OGX), CDE VC AppInstalled, federal-impala-1 Running, CAI workspace up (last operation
+  renew:finished). None touched.
+- `start --dry-run`, `start` (project scope): crons set, NiFi 9 running / 1 stopped, DAG schedule
+  unpaused (window closed: fires nothing), streams started: stream-bronze 1640 on `bronze`,
+  stream-agg 1641 on `agg_v2`. Model: restart of `2e6ea57f` -> `restartModelNotFound`; the new
+  deployment POST answered HTTP 500 "context deadline exceeded" (API gateway 30 s) yet created
+  `015cb201`, which failed after 2 min with no reason given; `platform_ctl.py` stopped there, so
+  the two apps were started with its own client afterwards. One more deployment of build
+  `eb3b5a1c` (1 vCPU / 2 GB, 1 replica): `92393130` deployed in 40 s.
+- stream-agg resume: `agg_v2` held only batch 0 (Iceberg start offset, snapshot -1; no snapshot had
+  arrived before the 10:38 stop), so `--resume-from agg` applied again, as designed (it is ignored
+  only once `agg_v2` has read a snapshot), from the same point: after bronze snapshot
+  `2845713463807517893`. CDE driver stdout is truncated, so verified from the tables: 12-08 windows
+  unchanged (432,200 both sizes, nothing read twice); `agg_v2` at batch 2 on today's snapshot
+  `5340395822046820873`; settled minutes bronze = windows (nothing skipped).
+- Headroom: only 1640/1641 active; 2 streams + producer + 1 stage at max = 72 CPU / 204 Gi of
+  100 / 300. Producer run 1642 submitted 14:10:21 IST, `--duration 29979` (ends 22:30 IST, plus
+  pod start-up), producer_run `live-78533927`, first readings 08:41 UTC (14:11 IST).
+- Flow proofs: 14:15 IST bronze 12-09 8,721, windows 600 (1 min) / 200 (15 min); 14:25 IST
+  telemetry offsets +24,173, bronze 32,676, windows 2,600 / 400, control vs bronze telemetry
+  14,000 = 14,000 (6 minutes), alarms 6 = 6, settled minutes bronze 6,800 = windows 6,800, no
+  quarantine, 12-08 unchanged. A minute's control message is held ~8 min (max lateness + 5 s), so
+  control totals start ~9 min into the feed. NiFi routed the 6 alarms at the start; alarms are rare.
+- Rehearsal for 2026-12-09 (pipeline-run `rehearsal-stages-20261209T1500`): land 1643, bronze 1644,
+  extract 1645, silver 1646, asset 1647, gold 1648, recon 1649, all succeeded, 14:59:41 - 15:10:59
+  IST (681 s, ~11 min); headroom before each 46 CPU / 147 Gi (active 1640/1641/1642 only).
+  Semantic views + check: 9 MATCHED. KPIs: IRE 30.34 over 223 assets (1 abstained); UNC 100 %;
+  TTR 2 severe defects, risk order avg 21.0 h (max 24.5), calendar 29.3 h (max 31.0). Workbench
+  latest date 2026-12-09, 200 sensors, 133,482 readings at gold time.
+- Recon 2026-12-09: bronze 12, silver 5, semantic 9, stream 4 MATCHED; 2 MISMATCH:
+  `window_records` and `window_records_15m`, bronze 140,692 vs windows 138,279 each. Cause: recon on
+  a live stream counts readings bronze has committed that stream-agg (60 s trigger) has not merged
+  yet, about one minute of feed (2,413). Not a loss: settled minutes (before 09:30 UTC) bronze
+  117,200 = 1-minute 117,200 = 15-minute 117,200; at 15:12 IST bronze 145,484 vs windows 143,098
+  (the newest minute). The window checks have no "still arriving" rule (stream_records has one).
+  Fix proposed, not applied.
