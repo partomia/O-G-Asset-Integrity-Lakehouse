@@ -116,13 +116,10 @@ on a drift alert, on 20 new engineer labels from Asset 360 or when the champion 
   in the CAI experiment), 1 vCPU / 2 GB, about 0.4 s per keyframe. Model builds that stall are
   replaced after 10 minutes; registration is idempotent per MLflow run.
 - CDE Airflow DAG `rsingh-ogx-orchestration` validated end to end (run 627, all stages succeeded).
-- **Running for the 2026-12-09 demo, live feed until 22:30 IST** (started 2026-12-09 14:05 IST,
-  `scripts/platform_ctl.py start`, project scope): both CAI apps, model endpoint (deployment
-  `92393130`, build `eb3b5a1c`), CAI schedules ogx-05/ogx-08, NiFi alarm router (9 running, "Hold
-  failures" stopped), streams 1640 (bronze) / 1641 (agg, checkpoint `agg_v2`), live producer run
-  1642 (14:10 - 22:30 IST). DAG schedule active, window closed (no runs). Batch rehearsal for
-  2026-12-09 at 15:00 IST: CDE 1643-1649, ~11 min. `platform_ctl.py stop` stops all of it. The DAG schedule is active but its window ended 2026-10-25 20:30 UTC, so
-  it fires no runs; move `end_date` for new nights. `platform_ctl.py stop` stops all of it.
+- **Stopped 2026-12-12 14:00 IST** (`scripts/platform_ctl.py stop`, project scope): both CAI apps
+  stopped, model not deployed, CAI crons cleared, NiFi alarm router stopped, DAG schedule paused,
+  no CDE runs. Data, topics and checkpoints kept; `platform_ctl.py start` resumes. The DAG window
+  ended 2026-10-25 20:30 UTC; move `end_date` for new nights.
   `ci/project_stop.py` (CAI job `stop-ogx-project`) can stop the project on a set date.
 - 2026-11-02: Agentic Integrity Monitor deployed as a second CAI application, running rule-based.
   Its CAI Inference service was built, then torn down: g5/g6 GPUs did not provision in

@@ -652,3 +652,16 @@ Live, in order:
   117,200 = 1-minute 117,200 = 15-minute 117,200; at 15:12 IST bronze 145,484 vs windows 143,098
   (the newest minute). The window checks have no "still arriving" rule (stream_records has one).
   Fix proposed, not applied.
+
+## 2026-12-12 14:00 IST - Project stopped
+
+- `status`, `stop --dry-run`, `stop`, `status` (project scope). Stopped: both CAI apps, model
+  deployment `92393130`, crons of ogx-05/ogx-08 cleared, NiFi alarm router (0 running, 10 stopped),
+  DAG schedule `rsingh-ogx-orchestration` paused, stream-bronze 1640 killed. No CDE runs active.
+  Shared services not touched. Data, topics and checkpoints kept.
+- Live producer 1642 had finished on its own (succeeded, 2026-12-09 17:01 UTC / 22:31 IST).
+- stream-agg 1641 had failed on its own 2026-12-11 01:37 UTC: S3 `UnknownHostException`
+  (temporary DNS failure resolving the bucket endpoint), not a code fault. Checkpoint `agg_v2` is
+  kept, so the next `start` resumes it; check settled minutes bronze = windows after the restart.
+- CAII: compute cluster and service absent, as left on 2026-11-02; apps rule-based. The registry
+  model, kept at that teardown, now also shows absent in `caii_ctl.py status` (2026-12-09).
